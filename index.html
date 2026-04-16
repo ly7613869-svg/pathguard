@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="description" content="PathGuard – Women's Safety Navigation System. Real-time tracking, safe route suggestions, and emergency response platform.">
+    <title>PathGuard – Women's Safety Navigation</title>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+    <!-- Leaflet Routing Machine CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+    <!-- App CSS -->
+    <link rel="stylesheet" href="index.css">
+</head>
+<body>
+    <!-- Toast Container -->
+    <div id="toast-container" aria-live="polite"></div>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="loading-overlay hidden">
+        <div class="loading-content">
+            <div class="loading-spinner">
+                <div class="spinner-ring"></div>
+                <div class="spinner-ring"></div>
+                <div class="spinner-ring"></div>
+            </div>
+            <p class="loading-text" id="loading-text">Analyzing route safety...</p>
+        </div>
+    </div>
+
+    <!-- SOS Alert Modal -->
+    <div id="sos-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+        <div class="modal-content sos-modal-content">
+            <div class="sos-modal-icon">
+                <i class="fas fa-exclamation-triangle"></i>
+            </div>
+            <h2>Emergency Alert Activated</h2>
+            <p id="sos-modal-message">Your location has been captured. Share it with your emergency contacts now.</p>
+            <div class="sos-modal-location" id="sos-location-info">
+                <i class="fas fa-map-marker-alt"></i>
+                <span id="sos-coords">Fetching location...</span>
+            </div>
+            <div class="sos-modal-actions">
+                <a id="sos-whatsapp-btn" href="#" target="_blank" rel="noopener" class="btn btn-whatsapp">
+                    <i class="fab fa-whatsapp"></i> Share on WhatsApp
+                </a>
+                <a id="sos-maps-btn" href="#" target="_blank" rel="noopener" class="btn btn-maps">
+                    <i class="fas fa-map-marked-alt"></i> Open in Google Maps
+                </a>
+                <button id="sos-close-btn" class="btn btn-outline-light">Dismiss</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header id="app-header" class="header">
+        <div class="header-inner">
+            <div class="header-brand">
+                <div class="brand-icon">
+                    <i class="fas fa-shield-alt"></i>
+                </div>
+                <div class="brand-text">
+                    <h1>PathGuard</h1>
+                    <span class="brand-tagline">Women's Safety Navigation</span>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button id="theme-toggle" class="btn-icon" title="Toggle dark mode" aria-label="Toggle dark mode">
+                    <i class="fas fa-moon"></i>
+                </button>
+                <div class="status-indicator" id="location-status">
+                    <span class="status-dot" id="status-dot"></span>
+                    <span class="status-text" id="status-text">Locating...</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        <!-- Sidebar -->
+        <aside id="sidebar" class="sidebar">
+            <div class="sidebar-inner">
+                <!-- Route Planner -->
+                <section class="panel-section" id="destination-section">
+                    <h2 class="section-title">
+                        <i class="fas fa-route"></i> Route Planner
+                    </h2>
+                    <div class="input-group">
+                        <!-- From -->
+                        <div class="input-wrapper">
+                            <i class="fas fa-crosshairs input-icon"></i>
+                            <input type="text" id="from-input" class="input-field" placeholder="Your location" readonly>
+                            <div class="autocomplete-list hidden" id="from-autocomplete"></div>
+                        </div>
+                        <div class="input-connector">
+                            <div class="connector-line"></div>
+                            <div class="connector-dot"></div>
+                            <div class="connector-line"></div>
+                        </div>
+                        <!-- To -->
+                        <div class="input-wrapper">
+                            <i class="fas fa-map-pin input-icon destination-icon"></i>
+                            <input type="text" id="to-input" class="input-field" placeholder="Search destination..." autocomplete="off">
+                            <button class="input-clear hidden" id="to-clear" aria-label="Clear destination">
+                                <i class="fas fa-times"></i>
+                            </button>
+                            <div class="autocomplete-list hidden" id="to-autocomplete"></div>
+                        </div>
+                    </div>
+
+                    <!-- Transport mode -->
+                    <div class="transport-modes" id="transport-modes">
+                        <button class="transport-btn active" data-mode="driving" title="Driving">
+                            <i class="fas fa-car"></i>
+                        </button>
+                        <button class="transport-btn" data-mode="walking" title="Walking">
+                            <i class="fas fa-walking"></i>
+                        </button>
+                        <button class="transport-btn" data-mode="cycling" title="Cycling">
+                            <i class="fas fa-bicycle"></i>
+                        </button>
+                    </div>
+
+                    <button id="find-route-btn" class="btn btn-primary btn-block" disabled>
+                        <i class="fas fa-search-location"></i> Find Safe Route
+                    </button>
+                </section>
+
+                <!-- Route Info (shown after route is found) -->
+                <section class="panel-section hidden" id="route-info-section">
+                    <h2 class="section-title">
+                        <i class="fas fa-info-circle"></i> Route Information
+                    </h2>
+                    <div class="route-summary">
+                        <div class="route-stat">
+                            <div class="stat-icon"><i class="fas fa-road"></i></div>
+                            <div class="stat-content">
+                                <span class="stat-value" id="route-distance">--</span>
+                                <span class="stat-label">Distance</span>
+                            </div>
+                        </div>
+                        <div class="route-stat">
+                            <div class="stat-icon"><i class="fas fa-clock"></i></div>
+                            <div class="stat-content">
+                                <span class="stat-value" id="route-duration">--</span>
+                                <span class="stat-label">Est. Time</span>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Turn-by-turn directions -->
+                    <div class="directions-list" id="directions-list"></div>
+                    <button class="btn btn-outline-light btn-block" id="clear-route-btn">
+                        <i class="fas fa-times"></i> Clear Route
+                    </button>
+                </section>
+
+                <!-- Safety Score -->
+                <section class="panel-section" id="safety-section">
+                    <h2 class="section-title">
+                        <i class="fas fa-chart-line"></i> Safety Analysis
+                    </h2>
+                    <div class="safety-card" id="safety-card">
+                        <div class="safety-score-container">
+                            <svg class="score-ring" viewBox="0 0 120 120">
+                                <circle class="score-ring-bg" cx="60" cy="60" r="52" />
+                                <circle class="score-ring-fill" id="score-ring-fill" cx="60" cy="60" r="52" />
+                            </svg>
+                            <div class="score-value" id="score-value">--</div>
+                        </div>
+                        <div class="safety-label">
+                            <span class="safety-badge" id="safety-badge">Awaiting Route</span>
+                        </div>
+                        <div class="safety-details" id="safety-details">
+                            <div class="detail-item">
+                                <i class="fas fa-lightbulb"></i>
+                                <span>Street Lighting</span>
+                                <span class="detail-value" id="detail-lighting">--</span>
+                            </div>
+                            <div class="detail-item">
+                                <i class="fas fa-users"></i>
+                                <span>Crowd Density</span>
+                                <span class="detail-value" id="detail-crowd">--</span>
+                            </div>
+                            <div class="detail-item">
+                                <i class="fas fa-video"></i>
+                                <span>CCTV Coverage</span>
+                                <span class="detail-value" id="detail-cctv">--</span>
+                            </div>
+                            <div class="detail-item">
+                                <i class="fas fa-building-shield"></i>
+                                <span>Nearby Help Points</span>
+                                <span class="detail-value" id="detail-help">--</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Quick Actions -->
+                <section class="panel-section" id="actions-section">
+                    <h2 class="section-title">
+                        <i class="fas fa-bolt"></i> Quick Actions
+                    </h2>
+                    <div class="quick-actions">
+                        <button id="center-location-btn" class="action-btn" title="Center on my location">
+                            <i class="fas fa-location-arrow"></i>
+                            <span>My Location</span>
+                        </button>
+                        <button id="share-location-btn" class="action-btn" title="Share location">
+                            <i class="fas fa-share-alt"></i>
+                            <span>Share</span>
+                        </button>
+                        <button id="nearby-help-btn" class="action-btn" title="Find nearby help">
+                            <i class="fas fa-hospital"></i>
+                            <span>Nearby Help</span>
+                        </button>
+                        <button id="report-btn" class="action-btn" title="Report unsafe area">
+                            <i class="fas fa-flag"></i>
+                            <span>Report</span>
+                        </button>
+                    </div>
+                </section>
+            </div>
+        </aside>
+
+        <!-- Map -->
+        <section class="map-section">
+            <div id="map" class="map-container"></div>
+
+            <!-- Floating Controls -->
+            <div class="map-controls">
+                <button id="sos-btn" class="sos-button" title="Emergency SOS" aria-label="Emergency SOS">
+                    <span class="sos-pulse"></span>
+                    <span class="sos-pulse sos-pulse-2"></span>
+                    <span class="sos-text">SOS</span>
+                </button>
+                <button id="voice-btn" class="voice-button" title="Voice activation – say 'help', 'sos', or 'emergency'" aria-label="Voice activation">
+                    <i class="fas fa-microphone"></i>
+                </button>
+            </div>
+
+            <!-- Mobile Sidebar Toggle -->
+            <button id="sidebar-toggle" class="sidebar-toggle" aria-label="Toggle control panel">
+                <i class="fas fa-sliders-h"></i>
+            </button>
+        </section>
+    </main>
+
+    <!-- Scripts (order matters) -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.min.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
